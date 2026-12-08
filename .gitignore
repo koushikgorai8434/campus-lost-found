@@ -1,0 +1,30 @@
+# Installed npm packages (anyone can re-download these with "npm install")
+node_modules/
+
+# Production build output created by Vite
+dist/
+build/
+
+# Environment variables and secrets
+.env*
+!.env.example
+
+# SQLite database files
+*.db
+*.sqlite
+*.sqlite3
+*-journal
+*-wal
+*-shm
+
+# Locally uploaded photos during development
+backend/uploads/
+
+# Log files
+*.log
+npm-debug.log*
+
+# Operating system & editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
