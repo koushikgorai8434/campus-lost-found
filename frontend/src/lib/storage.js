@@ -1,3 +1,4 @@
+import { uploadItemPhoto } from './api'
 import { supabase } from './supabase'
 
 export const ITEM_IMAGES_BUCKET = 'item-images'
@@ -45,31 +46,14 @@ export async function uploadItemImage(file) {
     throw new Error(validation.error)
   }
 
-  const { data: sessionData, error: sessionError } =
-    await supabase.auth.getSession()
-  const userId = sessionData?.session?.user?.id
-
-  if (sessionError || !userId) {
-    throw new Error('Please sign in before uploading an item photo.')
+  // Upload through the backend image-sanitization proxy:
+  // verifies magic bytes, strips EXIF/GPS metadata, and stores into the student's folder via RLS.
+  const payload = await uploadItemPhoto(file)
+  if (!payload?.image_path) {
+    throw new Error('Unable to upload item photo. Please try again.')
   }
 
-  const filePath = `${userId}/${crypto.randomUUID()}.${validation.extension}`
-
-  const { data, error } = await supabase.storage
-    .from(ITEM_IMAGES_BUCKET)
-    .upload(filePath, file, {
-      cacheControl: '3600',
-      contentType: file.type,
-      upsert: false,
-    })
-
-  if (error || !data?.path) {
-    throw new Error(
-      error?.message || 'Unable to upload item photo. Please try again.'
-    )
-  }
-
-  return data.path
+  return payload.image_path
 }
 
 export async function getSignedImageUrl(
@@ -112,6 +96,10 @@ export function invalidateSignedImageUrl(path) {
   if (path) {
     signedUrlCache.delete(path)
   }
+}
+
+export function clearSignedImageUrlCache() {
+  signedUrlCache.clear()
 }
 
 export async function removeItemImage(path) {

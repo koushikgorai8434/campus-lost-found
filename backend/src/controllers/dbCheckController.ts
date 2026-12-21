@@ -6,7 +6,7 @@ export async function checkDatabase(
   res: Response
 ): Promise<void> {
   try {
-    const { data, error } = await supabaseAdmin
+    const { error } = await supabaseAdmin
       .schema('public')
       .from('items')
       .select('id')
@@ -25,7 +25,6 @@ export async function checkDatabase(
     res.status(200).json({
       success: true,
       message: 'Database connection is healthy',
-      hasRecords: (data?.length ?? 0) > 0,
       timestamp: new Date().toISOString(),
     })
   } catch {

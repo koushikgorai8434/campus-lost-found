@@ -1,0 +1,83 @@
+{
+  "name": "01 - New Item Matching Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campus-lost-found-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger-1",
+      "name": "Receive Backend Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET || '';\nconst headers = $input.first().json.headers || {};\nconst body = $input.first().json.body || {};\nconst sig = (headers['x-webhook-signature'] || '').trim();\nconst ts = String(headers['x-webhook-timestamp'] || '').trim();\nconst eventId = String(headers['x-webhook-event-id'] || body.event_id || '').trim();\n\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not configured');\nconst raw = JSON.stringify(body);\nconst expected = crypto.createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex');\nif (!sig || expected !== sig) throw new Error('Invalid HMAC signature from caller');\n\nif (body.event_type !== 'item.created' && body.event_type !== 'item.updated') {\n  return [];\n}\n\nconst outTs = String(Math.floor(Date.now() / 1000));\nconst outEventId = `n8n-match-${eventId}-${outTs}`;\nconst outPayload = JSON.stringify({ item_id: body.data.item_id });\nconst outSig = crypto.createHmac('sha256', secret).update(`${outTs}.${outPayload}`).digest('hex');\n\nreturn [{\n  json: {\n    outTs,\n    outEventId,\n    outSig,\n    outPayload,\n    item_id: body.data.item_id\n  }\n}];"
+      },
+      "id": "code-verify-sign-1",
+      "name": "Verify Inbound HMAC & Sign Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_BASE_URL + '/api/webhooks/n8n/match-results' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "x-webhook-event-id", "value": "={{ $json.outEventId }}" },
+            { "name": "x-webhook-timestamp", "value": "={{ $json.outTs }}" },
+            { "name": "x-webhook-signature", "value": "={{ $json.outSig }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"item_id\": $json.item_id } }}",
+        "options": {
+          "retry": {
+            "enabled": true,
+            "maxTries": 3,
+            "waitBetweenTries": 2000
+          }
+        }
+      },
+      "id": "http-match-callback-1",
+      "name": "Trigger Backend AI Matching",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"success\": true, \"processed\": true } }}",
+        "options": {}
+      },
+      "id": "respond-1",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Receive Backend Event": {
+      "main": [[{ "node": "Verify Inbound HMAC & Sign Callback", "type": "main", "index": 0 }]]
+    },
+    "Verify Inbound HMAC & Sign Callback": {
+      "main": [[{ "node": "Trigger Backend AI Matching", "type": "main", "index": 0 }]]
+    },
+    "Trigger Backend AI Matching": {
+      "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

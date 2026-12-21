@@ -1,0 +1,78 @@
+{
+  "name": "02 - Potential Match Notifications Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campus-lost-found-match-notify",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-match-notify-2",
+      "name": "Receive Match Notification Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET || '';\nconst headers = $input.first().json.headers || {};\nconst body = $input.first().json.body || {};\nconst sig = (headers['x-webhook-signature'] || '').trim();\nconst ts = String(headers['x-webhook-timestamp'] || '').trim();\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not configured');\nconst expected = crypto.createHmac('sha256', secret).update(`${ts}.${JSON.stringify(body)}`).digest('hex');\nif (!sig || expected !== sig) throw new Error('Invalid HMAC signature');\n\nconst outTs = String(Math.floor(Date.now() / 1000));\nconst payload = {\n  user_id: body.data.user_id,\n  type: 'potential_match',\n  title: body.data.title || 'Potential Campus Match Found',\n  message: body.data.message || 'Check your AI Matches tab to inspect a candidate match.',\n  related_item_id: body.data.related_item_id || null,\n  event_key: `n8n-match-notify-${body.event_id}`\n};\nconst outSig = crypto.createHmac('sha256', secret).update(`${outTs}.${JSON.stringify(payload)}`).digest('hex');\nreturn [{ json: { outTs, outEventId: `n8n-${body.event_id}`, outSig, payload } }];"
+      },
+      "id": "code-match-notify-2",
+      "name": "Verify & Sign Notification Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_BASE_URL + '/api/webhooks/n8n/notify' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "x-webhook-event-id", "value": "={{ $json.outEventId }}" },
+            { "name": "x-webhook-timestamp", "value": "={{ $json.outTs }}" },
+            { "name": "x-webhook-signature", "value": "={{ $json.outSig }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "retry": { "enabled": true, "maxTries": 3, "waitBetweenTries": 2000 }
+        }
+      },
+      "id": "http-match-notify-2",
+      "name": "Persist & Optionally Email User",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"success\": true } }}"
+      },
+      "id": "respond-2",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "Receive Match Notification Event": {
+      "main": [[{ "node": "Verify & Sign Notification Callback", "type": "main", "index": 0 }]]
+    },
+    "Verify & Sign Notification Callback": {
+      "main": [[{ "node": "Persist & Optionally Email User", "type": "main", "index": 0 }]]
+    },
+    "Persist & Optionally Email User": {
+      "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "03 - Claim Status Notifications Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "campus-lost-found-claim-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-claim-3",
+      "name": "Receive Claim Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET || '';\nconst headers = $input.first().json.headers || {};\nconst body = $input.first().json.body || {};\nconst sig = (headers['x-webhook-signature'] || '').trim();\nconst ts = String(headers['x-webhook-timestamp'] || '').trim();\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not configured');\nconst expected = crypto.createHmac('sha256', secret).update(`${ts}.${JSON.stringify(body)}`).digest('hex');\nif (!sig || expected !== sig) throw new Error('Invalid HMAC signature');\n\nif (!['claim.submitted', 'claim.reviewed'].includes(body.event_type)) {\n  return [];\n}\n\nreturn [{ json: { event_id: body.event_id, event_type: body.event_type, data: body.data } }];"
+      },
+      "id": "code-claim-3",
+      "name": "Verify Claim Event Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"success\": true, \"event_type\": $json.event_type } }}"
+      },
+      "id": "respond-3",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [740, 300]
+    }
+  ],
+  "connections": {
+    "Receive Claim Event": {
+      "main": [[{ "node": "Verify Claim Event Signature", "type": "main", "index": 0 }]]
+    },
+    "Verify Claim Event Signature": {
+      "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

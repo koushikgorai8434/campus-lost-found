@@ -8,6 +8,8 @@ export const ITEM_STATUSES = [
   'resolved',
   'closed',
 ] as const
+export const LIST_STATUS_FILTERS = [...ITEM_STATUSES, 'all'] as const
+export const SORT_OPTIONS = ['newest', 'oldest'] as const
 
 export const DEFAULT_PAGE = 1
 export const DEFAULT_PAGE_SIZE = 10
@@ -34,13 +36,15 @@ const imagePathSchema = z
   )
 
 export const itemIdParamSchema = z.object({
-  id: z.string().trim().min(1, 'Item ID is required').max(100),
+  id: z.uuid('Invalid item ID format'),
 })
 
 export const listItemsQuerySchema = z.object({
   type: z.enum(ITEM_TYPES).optional(),
   category: z.string().trim().min(1).max(60).optional(),
-  status: z.enum(ITEM_STATUSES).default('open'),
+  status: z.enum(LIST_STATUS_FILTERS).default('open'),
+  search: z.string().trim().min(1).max(100).optional(),
+  sort: z.enum(SORT_OPTIONS).default('newest'),
   page: z.coerce.number().int().min(1).default(DEFAULT_PAGE),
   limit: z.coerce
     .number()
@@ -109,6 +113,19 @@ export const updateItemSchema = z
     (data) => Object.keys(data).length > 0,
     'At least one updatable field is required'
   )
+
+export const abuseReportSchema = z.strictObject({
+  reason: z
+    .string()
+    .trim()
+    .min(3, 'Reason must be at least 3 characters')
+    .max(200, 'Reason must be 200 characters or less'),
+  details: z
+    .string()
+    .trim()
+    .max(1000, 'Details must be 1000 characters or less')
+    .optional(),
+})
 
 export type CreateItemInput = z.infer<typeof createItemSchema>
 export type UpdateItemInput = z.infer<typeof updateItemSchema>

@@ -1,0 +1,63 @@
+{
+  "name": "04 - Scheduled Open Item Reminders",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "daysInterval": 1 }]
+        }
+      },
+      "id": "cron-daily-4",
+      "name": "Daily Reminder Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.N8N_WEBHOOK_SECRET || '';\nif (!secret) throw new Error('N8N_WEBHOOK_SECRET is not configured');\nconst ts = String(Math.floor(Date.now() / 1000));\nconst eventId = `daily-reminders-${new Date().toISOString().slice(0, 10)}`;\nconst bodyStr = JSON.stringify({ trigger: 'daily_open_reminders' });\nconst sig = crypto.createHmac('sha256', secret).update(`${ts}.${bodyStr}`).digest('hex');\nreturn [{ json: { ts, eventId, sig } }];"
+      },
+      "id": "code-sign-4",
+      "name": "Sign Reminder Trigger",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BACKEND_BASE_URL + '/api/webhooks/n8n/reminders' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" },
+            { "name": "x-webhook-event-id", "value": "={{ $json.eventId }}" },
+            { "name": "x-webhook-timestamp", "value": "={{ $json.ts }}" },
+            { "name": "x-webhook-signature", "value": "={{ $json.sig }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"trigger\": \"daily_open_reminders\" } }}",
+        "options": {
+          "retry": { "enabled": true, "maxTries": 3, "waitBetweenTries": 3000 }
+        }
+      },
+      "id": "http-reminders-4",
+      "name": "Invoke Backend Reminder Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 300]
+    }
+  ],
+  "connections": {
+    "Daily Reminder Schedule": {
+      "main": [[{ "node": "Sign Reminder Trigger", "type": "main", "index": 0 }]]
+    },
+    "Sign Reminder Trigger": {
+      "main": [[{ "node": "Invoke Backend Reminder Job", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" }
+}

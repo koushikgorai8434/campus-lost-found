@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { getAuthConfig } from '../lib/api'
 import { supabase } from '../lib/supabase'
 
 export function AuthModal({
@@ -14,6 +15,21 @@ export function AuthModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [infoMessage, setInfoMessage] = useState('')
+  const [allowedDomains, setAllowedDomains] = useState([])
+
+  useEffect(() => {
+    let active = true
+    getAuthConfig()
+      .then((cfg) => {
+        if (active && Array.isArray(cfg?.allowedEmailDomains)) {
+          setAllowedDomains(cfg.allowedEmailDomains)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
 
   function switchMode(nextMode) {
     setMode(nextMode)
@@ -37,6 +53,18 @@ export function AuthModal({
     if (!trimmedEmail) {
       setErrorMessage('Please enter your email address.')
       return
+    }
+
+    if (allowedDomains.length > 0) {
+      const domain = trimmedEmail.split('@').pop()?.trim().toLowerCase()
+      if (!domain || !allowedDomains.includes(domain)) {
+        setErrorMessage(
+          `Please use a valid campus email address (${allowedDomains
+            .map((d) => `@${d}`)
+            .join(', ')}).`
+        )
+        return
+      }
     }
 
     if (password.length < 6) {
